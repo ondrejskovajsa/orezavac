@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ořezávač – fotky pro web a sociální sítě</title>
+  <meta name="description" content="Zmenší a ořízne fotky na přesné rozměry pro web a sociální sítě a uloží je jako WebP, AVIF nebo JPEG. Vše běží v prohlížeči, fotky nikam neodcházejí.">
+  <meta name="theme-color" content="#0b0b0c">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="https://ondrejskovajsa.cz/">← ondrejskovajsa.cz</a>
+    <h1>Ořezávač</h1>
+    <p class="lead">Fotky na přesné rozměry pro web a sociální sítě, uložené jako WebP, AVIF nebo JPEG. Vše se děje ve vašem prohlížeči. Fotky nikam neodcházejí a z výsledku zmizí i GPS a další metadata.</p>
+  </header>
+
+  <main class="app">
+    <section class="stage">
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="image/*" multiple hidden>
+        <span class="drop-hint">
+          <strong>Přetáhněte sem fotky</strong>
+          <span>nebo klikněte, případně vložte Ctrl+V · víc fotek najednou</span>
+        </span>
+      </label>
+      <div class="editor" id="editor" hidden>
+        <div class="frame-wrap" id="frameWrap">
+          <canvas id="view" aria-label="Náhled výřezu – tažením posunete, kolečkem přiblížíte"></canvas>
+        </div>
+        <div class="editor-bar">
+          <label class="zoom">Přiblížení <input type="range" id="zoom" min="1" max="4" step="0.01" value="1"></label>
+          <button class="btn ghost small" id="reset" type="button">Na střed</button>
+          <span class="dims" id="dims"></span>
+        </div>
+        <p class="warn" id="warn" hidden></p>
+        <div class="thumbs" id="thumbs"></div>
+        <button class="btn ghost small" id="more" type="button">+ přidat fotky</button>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="panel">
+        <h2>Rozměr</h2>
+        <div class="presets" id="presets"></div>
+        <div class="custom" id="custom">
+          <label>Šířka <input type="number" id="cw" min="16" max="8000" value="1600"></label>
+          <span>×</span>
+          <label>Výška <input type="number" id="ch" min="16" max="8000" value="900"></label>
+        </div>
+        <div class="custom" id="maxBox" hidden>
+          <label>Nejdelší strana <input type="number" id="maxSide" min="16" max="8000" value="1920"></label>
+          <span class="muted">px, poměr stran zůstane</span>
+        </div>
+        <div class="seg" id="fitSeg" role="group" aria-label="Způsob vložení">
+          <button type="button" data-fit="cover" class="on">Oříznout</button>
+          <button type="button" data-fit="contain">Vejít celé</button>
+        </div>
+        <label class="bg" id="bgRow" hidden>Barva okrajů <input type="color" id="bg" value="#ffffff"> <span class="muted">(u PNG a WebP lze i průhledně)</span> <input type="checkbox" id="transparent"> průhledné</label>
+      </div>
+
+      <div class="panel">
+        <h2>Formát</h2>
+        <div class="seg" id="fmtSeg" role="group" aria-label="Formát">
+          <button type="button" data-fmt="image/webp" class="on">WebP</button>
+          <button type="button" data-fmt="image/avif">AVIF</button>
+          <button type="button" data-fmt="image/jpeg">JPEG</button>
+          <button type="button" data-fmt="image/png">PNG</button>
+        </div>
+        <label class="quality" id="qRow">Kvalita <input type="range" id="quality" min="40" max="100" value="82"> <output id="qOut">82</output></label>
+        <p class="muted small" id="avifNote" hidden>AVIF se tu kóduje přes WebAssembly: první uložení stáhne asi 1 MB kodéru a velké fotky trvají pár sekund.</p>
+        <div class="size" id="size">
+          <div><span class="muted">Originál</span><b id="sIn">–</b></div>
+          <div><span class="muted">Výsledek</span><b id="sOut">–</b></div>
+          <div><span class="muted">Úspora</span><b id="sSave">–</b></div>
+        </div>
+      </div>
+
+      <div class="panel actions">
+        <button class="btn" id="dl" type="button" disabled>Stáhnout tuto fotku</button>
+        <button class="btn ghost" id="dlAll" type="button" disabled>Stáhnout vše (ZIP)</button>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="foot">Ondřej Skovajsa · <a href="https://github.com/ondrejskovajsa/orezavac">zdrojový kód</a></footer>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>
