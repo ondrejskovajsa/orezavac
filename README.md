@@ -1,10 +1,13 @@
 # Ořezávač
 
-Zmenší a ořízne fotky na přesné rozměry pro web a sociální sítě (Instagram, story, náhled odkazu, YouTube, LinkedIn…) a uloží je jako **WebP, AVIF, JPEG nebo PNG**.
+Odstraní pozadí z fotky a zmenší a ořízne ji na přesné rozměry pro web a sociální sítě (Instagram, story, náhled odkazu, YouTube, LinkedIn…) a uloží je jako **WebP, AVIF, JPEG nebo PNG**.
 
 Běží na **https://orezavac.ondrejskovajsa.cz**. Vše se děje v prohlížeči. Fotky nikam neodcházejí a výsledek neobsahuje GPS ani jiná metadata.
 
 - víc fotek najednou, každá s vlastním výřezem (tažení, kolečko myši / posuvník)
 - režimy „Oříznout“, „Vejít celé“ (s okraji nebo průhledně) a „Jen zmenšit“
 - odhad velikosti výsledku a stažení všeho v ZIPu
-- bez závislostí a bez sestavování: `index.html`, `style.css`, `app.js`
+- **odstranění pozadí** umělou inteligencí přímo v prohlížeči (WebGPU, jinak WebAssembly), výsledek průhledně nebo s barvou
+- bez sestavování: `index.html`, `style.css`, `app.js`, `pozadi.js` (Web Worker)
+
+Odstranění pozadí: model [ORMBG](https://huggingface.co/onnx-community/ormbg-ONNX) (Apache 2.0) přes [Transformers.js](https://github.com/huggingface/transformers.js) (Apache 2.0). Model se stáhne při prvním použití (asi 45–90 MB) a pak zůstane v mezipaměti prohlížeče.

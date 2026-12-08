@@ -1,0 +1,57 @@
+// Odstranění pozadí – běží ve Web Workeru, aby stránka nezamrzla.
+// Model ORMBG (Apache 2.0) přes Transformers.js (Apache 2.0). Stáhne se jen jednou, pak je v mezipaměti prohlížeče.
+import { pipeline, RawImage, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2";
+
+env.allowLocalModels = false;
+const MODEL = "onnx-community/ormbg-ONNX";
+let seg = null;
+
+async function load() {
+  if (seg) return seg;
+  const files = new Map();
+  const progress_callback = (p) => {
+    if (p.status !== "progress" || !p.total) return;
+    files.set(p.file, [p.loaded, p.total]);
+    let a = 0, b = 0;
+    for (const [l, t] of files.values()) { a += l; b += t; }
+    postMessage({ type: "progress", loaded: a, total: b });
+  };
+  // s WebGPU rychleji (fp16), jinak WebAssembly s menším modelem (uint8)
+  if (self.navigator?.gpu) {
+    try {
+      const adapter = await navigator.gpu.requestAdapter();
+      if (adapter) {
+        seg = await pipeline("background-removal", MODEL, { device: "webgpu", dtype: "fp16", progress_callback });
+        postMessage({ type: "device", device: "webgpu" });
+        return seg;
+      }
+    } catch (e) { console.warn("WebGPU nejde, zkouším WebAssembly", e); }
+  }
+  files.clear();
+  seg = await pipeline("background-removal", MODEL, { device: "wasm", dtype: "uint8", progress_callback });
+  postMessage({ type: "device", device: "wasm" });
+  return seg;
+}
+
+self.onmessage = async (e) => {
+  const { id, bitmap } = e.data;
+  try {
+    const s = await load();
+    postMessage({ type: "working", id });
+    const c = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const g = c.getContext("2d");
+    g.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    const px = g.getImageData(0, 0, c.width, c.height);
+    const img = new RawImage(px.data, c.width, c.height, 4);
+    let out = await s(img);
+    if (Array.isArray(out)) out = out[0];
+    // výsledek: původní pixely s průhledností podle masky
+    const rgba = out.channels === 4 ? out.data : out.rgba().data;
+    const data = new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.length), out.width, out.height);
+    const res = await createImageBitmap(data);
+    postMessage({ type: "done", id, bitmap: res }, [res]);
+  } catch (err) {
+    postMessage({ type: "error", id, message: String(err?.message || err) });
+  }
+};

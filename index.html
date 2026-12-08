@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ořezávač – fotky pro web a sociální sítě</title>
-  <meta name="description" content="Zmenší a ořízne fotky na přesné rozměry pro web a sociální sítě a uloží je jako WebP, AVIF nebo JPEG. Vše běží v prohlížeči, fotky nikam neodcházejí.">
+  <title>Ořezávač – odstranění pozadí a fotky pro web</title>
+  <meta name="description" content="Odstraní pozadí z fotky jedním kliknutím, ořízne ji na přesné rozměry pro web a sociální sítě a uloží jako PNG, WebP, AVIF nebo JPEG. Vše běží v prohlížeči, fotky nikam neodcházejí.">
   <meta name="theme-color" content="#0b0b0c">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
   <header class="top">
     <a class="brand" href="https://ondrejskovajsa.cz/">← ondrejskovajsa.cz</a>
     <h1>Ořezávač</h1>
-    <p class="lead">Fotky na přesné rozměry pro web a sociální sítě, uložené jako WebP, AVIF nebo JPEG. Vše se děje ve vašem prohlížeči. Fotky nikam neodcházejí a z výsledku zmizí i GPS a další metadata.</p>
+    <p class="lead">Odstraní pozadí z fotky a ořízne ji na přesné rozměry pro web a sociální sítě. Vše se děje ve vašem prohlížeči: fotky nikam neodcházejí a z výsledku zmizí i GPS a další metadata.</p>
   </header>
 
   <main class="app">
@@ -25,16 +25,18 @@
         <input type="file" id="file" accept="image/*" multiple hidden>
         <span class="drop-hint">
           <strong>Přetáhněte sem fotky</strong>
-          <span>nebo klikněte, případně vložte Ctrl+V · víc fotek najednou</span>
+          <span>pozadí zmizí samo · nebo klikněte, případně vložte Ctrl+V · víc fotek najednou</span>
         </span>
       </label>
       <div class="editor" id="editor" hidden>
         <div class="frame-wrap" id="frameWrap">
           <canvas id="view" aria-label="Náhled výřezu – tažením posunete, kolečkem přiblížíte"></canvas>
+          <div class="cut-status" id="cutStatus" hidden><span class="spin" aria-hidden="true"></span><span id="cutText">Odstraňuji pozadí…</span><i class="cut-bar" id="cutBarBox"><b id="cutBar"></b></i></div>
         </div>
         <div class="editor-bar">
           <label class="zoom">Přiblížení <input type="range" id="zoom" min="1" max="4" step="0.01" value="1"></label>
           <button class="btn ghost small" id="reset" type="button">Na střed</button>
+          <button class="btn ghost small" id="peek" type="button" hidden>Podržet = originál</button>
           <span class="dims" id="dims"></span>
         </div>
         <p class="warn" id="warn" hidden></p>
@@ -45,6 +47,16 @@
 
     <aside class="side">
       <div class="panel">
+        <h2>Pozadí</h2>
+        <div class="seg" id="cutSeg" role="group" aria-label="Pozadí">
+          <button type="button" data-cut="1" class="on">Odstranit</button>
+          <button type="button" data-cut="0">Ponechat</button>
+        </div>
+        <label class="bg" id="bgRow">Nové pozadí <input type="color" id="bg" value="#ffffff"> <input type="checkbox" id="transparent" checked> průhledné</label>
+        <p class="muted small" id="cutNote">Pozadí pozná umělá inteligence přímo ve vašem prohlížeči. Model (asi 45–90 MB) se stáhne jen při prvním použití.</p>
+      </div>
+
+      <div class="panel">
         <h2>Rozměr</h2>
         <div class="presets" id="presets"></div>
         <div class="custom" id="custom">
@@ -53,25 +65,25 @@
           <label>Výška <input type="number" id="ch" min="16" max="8000" value="900"></label>
         </div>
         <div class="custom" id="maxBox" hidden>
-          <label>Nejdelší strana <input type="number" id="maxSide" min="16" max="8000" value="1920"></label>
+          <label>Nejdelší strana <input type="number" id="maxSide" min="16" max="8000" value="4000"></label>
           <span class="muted">px, poměr stran zůstane</span>
         </div>
         <div class="seg" id="fitSeg" role="group" aria-label="Způsob vložení">
           <button type="button" data-fit="cover" class="on">Oříznout</button>
           <button type="button" data-fit="contain">Vejít celé</button>
         </div>
-        <label class="bg" id="bgRow" hidden>Barva okrajů <input type="color" id="bg" value="#ffffff"> <span class="muted">(u PNG a WebP lze i průhledně)</span> <input type="checkbox" id="transparent"> průhledné</label>
       </div>
 
       <div class="panel">
         <h2>Formát</h2>
         <div class="seg" id="fmtSeg" role="group" aria-label="Formát">
-          <button type="button" data-fmt="image/webp" class="on">WebP</button>
+          <button type="button" data-fmt="image/png" class="on">PNG</button>
+          <button type="button" data-fmt="image/webp">WebP</button>
           <button type="button" data-fmt="image/avif">AVIF</button>
           <button type="button" data-fmt="image/jpeg">JPEG</button>
-          <button type="button" data-fmt="image/png">PNG</button>
         </div>
-        <label class="quality" id="qRow">Kvalita <input type="range" id="quality" min="40" max="100" value="82"> <output id="qOut">82</output></label>
+        <label class="quality" id="qRow" hidden>Kvalita <input type="range" id="quality" min="40" max="100" value="82"> <output id="qOut">82</output></label>
+        <p class="muted small" id="jpgNote" hidden>JPEG neumí průhlednost, pozadí se vyplní zvolenou barvou.</p>
         <p class="muted small" id="avifNote" hidden>AVIF se tu kóduje přes WebAssembly: první uložení stáhne asi 1 MB kodéru a velké fotky trvají pár sekund.</p>
         <div class="size" id="size">
           <div><span class="muted">Originál</span><b id="sIn">–</b></div>
@@ -89,6 +101,6 @@
 
   <footer class="foot">Ondřej Skovajsa · <a href="https://github.com/ondrejskovajsa/orezavac">zdrojový kód</a></footer>
   <div class="toast" id="toast" role="status"></div>
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>

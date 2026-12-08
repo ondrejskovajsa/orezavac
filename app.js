@@ -1,4 +1,4 @@
-// Ořezávač – fotky na přesné rozměry pro web a sociální sítě. Vše běží v prohlížeči.
+// Ořezávač – odstranění pozadí a fotky na přesné rozměry pro web a sociální sítě. Vše běží v prohlížeči.
 "use strict";
 
 const $ = (s) => document.querySelector(s);
@@ -13,10 +13,10 @@ const PRESETS = [
   { id: "yt", name: "YouTube náhled", w: 1280, h: 720 },
   { id: "hero", name: "Web – hlavní obrázek", w: 1920, h: 1080 },
   { id: "custom", name: "Vlastní rozměr", w: 0, h: 0 },
-  { id: "max", name: "Jen zmenšit", w: 0, h: 0 },
+  { id: "max", name: "Bez ořezu", w: 0, h: 0 },
 ];
 const EXT = { "image/webp": "webp", "image/avif": "avif", "image/jpeg": "jpg", "image/png": "png" };
-const S = { items: [], cur: -1, preset: PRESETS[0], fit: "cover", fmt: "image/webp", quality: 0.82, avif: false };
+const S = { items: [], cur: -1, preset: PRESETS.find((p) => p.id === "max"), fit: "cover", fmt: "image/png", quality: 0.82, avif: false, cutout: true, peek: false };
 
 // ---------- načítání ----------
 const fileIn = $("#file"), drop = $("#drop");
@@ -26,12 +26,12 @@ async function addFiles(files) {
   for (const f of imgs) {
     try {
       const bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
-      S.items.push({ file: f, bmp, url: URL.createObjectURL(f), zoom: 1, cx: bmp.width / 2, cy: bmp.height / 2, outSize: 0 });
+      S.items.push({ file: f, bmp, url: URL.createObjectURL(f), zoom: 1, cx: bmp.width / 2, cy: bmp.height / 2, outSize: 0, cut: null, cutState: "none" });
     } catch { toast(`Soubor ${f.name} se nepodařilo otevřít.`); }
   }
   if (S.cur < 0 && S.items.length) S.cur = 0;
   $("#drop").hidden = S.items.length > 0; $("#editor").hidden = !S.items.length;
-  renderThumbs(); select(S.cur);
+  renderThumbs(); select(S.cur); queueCuts();
 }
 fileIn.addEventListener("change", () => { addFiles(fileIn.files); fileIn.value = ""; });
 $("#more").addEventListener("click", () => fileIn.click());
@@ -44,7 +44,7 @@ function renderThumbs() {
   const box = $("#thumbs"); box.innerHTML = "";
   S.items.forEach((it, i) => {
     const b = document.createElement("div");
-    b.className = "thumb" + (i === S.cur ? " on" : ""); b.tabIndex = 0; b.title = it.file.name;
+    b.className = "thumb" + (i === S.cur ? " on" : "") + (S.cutout && it.cut ? " cut" : ""); b.tabIndex = 0; b.title = it.file.name;
     b.innerHTML = `<img src="${it.url}" alt=""><button class="x" type="button" aria-label="Odebrat">×</button>`;
     b.addEventListener("click", () => select(i));
     b.addEventListener("keydown", (e) => { if (e.key === "Enter") select(i); });
@@ -55,12 +55,12 @@ function renderThumbs() {
   $("#dlAll").textContent = S.items.length > 1 ? `Stáhnout vše (ZIP, ${S.items.length})` : "Stáhnout vše (ZIP)";
 }
 function remove(i) {
-  const it = S.items.splice(i, 1)[0]; it.bmp.close?.(); URL.revokeObjectURL(it.url);
+  const it = S.items.splice(i, 1)[0]; it.bmp.close?.(); it.cut?.close?.(); it.cutState = "removed"; URL.revokeObjectURL(it.url);
   if (S.cur >= S.items.length) S.cur = S.items.length - 1;
   $("#drop").hidden = S.items.length > 0; $("#editor").hidden = !S.items.length;
   renderThumbs(); if (S.items.length) select(S.cur);
 }
-function select(i) { S.cur = i; renderThumbs(); const it = S.items[i]; $("#zoom").value = it.zoom; draw(); estimate(); }
+function select(i) { S.cur = i; renderThumbs(); const it = S.items[i]; $("#zoom").value = it.zoom; draw(); estimate(); showCutStatus(); }
 
 // ---------- geometrie výřezu ----------
 function outSize(it) {
@@ -86,12 +86,13 @@ function layout(it, W, H) {
 }
 function render(ctx, it, W, H, scale = 1) {
   const L = layout(it, W, H), fmt = S.fmt;
+  const cut = S.cutout && it.cut && !S.peek;
   const transparent = $("#transparent").checked && (fmt === "image/png" || fmt === "image/webp" || fmt === "image/avif");
   ctx.clearRect(0, 0, W * scale, H * scale);
-  if (!transparent && (S.fit === "contain" || fmt === "image/jpeg")) { ctx.fillStyle = S.fit === "contain" ? $("#bg").value : "#ffffff"; ctx.fillRect(0, 0, W * scale, H * scale); }
+  if (!transparent && (S.fit === "contain" || fmt === "image/jpeg" || cut)) { ctx.fillStyle = S.fit === "contain" || cut ? $("#bg").value : "#ffffff"; ctx.fillRect(0, 0, W * scale, H * scale); }
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
   const s = L.s * scale;
-  ctx.drawImage(it.bmp, (W * scale) / 2 - L.cx * s, (H * scale) / 2 - L.cy * s, it.bmp.width * s, it.bmp.height * s);
+  ctx.drawImage(cut ? it.cut : it.bmp, (W * scale) / 2 - L.cx * s, (H * scale) / 2 - L.cy * s, it.bmp.width * s, it.bmp.height * s);
   return L;
 }
 
@@ -145,7 +146,7 @@ const pBox = $("#presets");
 PRESETS.forEach((p) => {
   const b = document.createElement("button");
   b.type = "button"; b.className = "preset" + (p === S.preset ? " on" : "");
-  b.innerHTML = `${p.name}<small>${p.w ? `${p.w} × ${p.h}` : p.id === "max" ? "bez ořezu" : "šířka × výška"}</small>`;
+  b.innerHTML = `${p.name}<small>${p.w ? `${p.w} × ${p.h}` : p.id === "max" ? "celá fotka, jen zmenšit" : "šířka × výška"}</small>`;
   b.addEventListener("click", () => {
     S.preset = p; pBox.querySelectorAll(".preset").forEach((x) => x.classList.toggle("on", x === b));
     $("#custom").hidden = p.id !== "custom"; $("#maxBox").hidden = p.id !== "max"; $("#fitSeg").hidden = p.id === "max";
@@ -153,17 +154,20 @@ PRESETS.forEach((p) => {
   });
   pBox.appendChild(b);
 });
-$("#custom").hidden = true;
+$("#custom").hidden = true; $("#maxBox").hidden = S.preset.id !== "max"; $("#fitSeg").hidden = S.preset.id === "max";
 for (const id of ["#cw", "#ch", "#maxSide"]) $(id).addEventListener("input", () => { draw(); estimateSoon(); });
 document.querySelectorAll("[data-fit]").forEach((b) => b.addEventListener("click", () => {
   S.fit = b.dataset.fit; document.querySelectorAll("[data-fit]").forEach((x) => x.classList.toggle("on", x === b)); updateBgRow(); draw(); estimate();
 }));
-function updateBgRow() { $("#bgRow").hidden = !(S.fit === "contain" && S.preset.id !== "max"); }
+function updateBgRow() {
+  $("#bgRow").hidden = !(S.cutout || (S.fit === "contain" && S.preset.id !== "max"));
+  $("#jpgNote").hidden = !(S.fmt === "image/jpeg" && !$("#bgRow").hidden);
+}
 for (const id of ["#bg", "#transparent"]) $(id).addEventListener("input", () => { draw(); estimateSoon(); });
 document.querySelectorAll("[data-fmt]").forEach((b) => b.addEventListener("click", () => {
   if (b.disabled) return;
   S.fmt = b.dataset.fmt; document.querySelectorAll("[data-fmt]").forEach((x) => x.classList.toggle("on", x === b));
-  $("#qRow").hidden = S.fmt === "image/png"; draw(); estimate();
+  $("#qRow").hidden = S.fmt === "image/png"; updateBgRow(); draw(); estimate();
 }));
 $("#quality").addEventListener("input", (e) => { S.quality = e.target.value / 100; $("#qOut").textContent = e.target.value; estimateSoon(); });
 
@@ -182,6 +186,7 @@ const avifEncoder = () => (avifWasm ??= import("https://esm.sh/@jsquash/avif@2.1
 
 // ---------- export ----------
 async function encode(it) {
+  if (S.cutout) await cutReady(it);
   const [W, H] = outSize(it);
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const g = c.getContext("2d", { willReadFrequently: S.fmt === "image/avif" && !S.avif });
@@ -200,6 +205,7 @@ async function estimate() {
   const it = S.items[S.cur]; if (!it) return;
   const n = ++estN;
   $("#sIn").textContent = fmtB(it.file.size); $("#sOut").textContent = "…";
+  if (S.cutout && !it.cut) return; // odhad dopočítá, až bude pozadí pryč
   try {
     const b = await encode(it); if (n !== estN) return;
     $("#sOut").textContent = fmtB(b.size);
@@ -209,7 +215,7 @@ async function estimate() {
 }
 function outName(it) {
   const [W, H] = outSize(it), base = it.file.name.replace(/\.[^.]+$/, "").replace(/[^\p{L}\p{N}_-]+/gu, "-").slice(0, 60) || "fotka";
-  return `${base}-${W}x${H}.${EXT[S.fmt]}`;
+  return `${base}${S.cutout ? "-bez-pozadi" : ""}-${W}x${H}.${EXT[S.fmt]}`;
 }
 function save(blob, name) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click();
@@ -227,7 +233,7 @@ $("#dlAll").addEventListener("click", async () => {
     used.add(name);
     files.push({ name, data: new Uint8Array(await (await encode(S.items[i])).arrayBuffer()) });
   }
-  save(zip(files), "orezane-fotky.zip");
+  save(zip(files), S.cutout ? "fotky-bez-pozadi.zip" : "orezane-fotky.zip");
   btn.disabled = false; renderThumbs();
   toast(`Hotovo: ${files.length} ${files.length === 1 ? "fotka" : files.length < 5 ? "fotky" : "fotek"} v ZIPu`);
 });
@@ -259,3 +265,76 @@ function zip(files) {
 
 let tt;
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("on"), 2200); }
+
+// ---------- odstranění pozadí (pozadi.js ve Web Workeru) ----------
+let worker = null, busy = null, modelReady = false, dl = null;
+const waiters = new Map();   // položka → funkce, které čekají na výsledek
+function getWorker() {
+  if (worker) return worker;
+  worker = new Worker("pozadi.js?v=2", { type: "module" });
+  worker.onmessage = (e) => {
+    const m = e.data;
+    if (m.type === "progress") { dl = m; showCutStatus(); return; }
+    if (m.type === "device") { modelReady = true; dl = null; showCutStatus(); return; }
+    if (m.type === "working") return;
+    const it = busy; busy = null;
+    if (it && it.cutState !== "removed") {
+      if (m.type === "done") { it.cut = m.bitmap; it.cutState = "done"; }
+      else { it.cutState = "error"; console.warn("pozadí", m.message); toast("Pozadí se nepodařilo odstranit: " + m.message.slice(0, 80)); }
+      (waiters.get(it) || []).forEach((f) => f()); waiters.delete(it);
+      if (it === S.items[S.cur]) { draw(); estimate(); }
+      renderThumbs();
+    } else m.bitmap?.close?.();
+    showCutStatus(); queueCuts();
+  };
+  worker.onerror = (e) => {
+    console.warn(e); toast("Odstranění pozadí se nepodařilo spustit.");
+    if (busy) { busy.cutState = "error"; (waiters.get(busy) || []).forEach((f) => f()); waiters.delete(busy); busy = null; }
+    showCutStatus();
+  };
+  return worker;
+}
+// zpracuje další fotku: aktuální má přednost
+async function queueCuts() {
+  if (!S.cutout || busy) return;
+  const cur = S.items[S.cur];
+  const it = cur && cur.cutState === "none" ? cur : S.items.find((x) => x.cutState === "none");
+  if (!it) return;
+  busy = it; it.cutState = "work"; showCutStatus();
+  const copy = await createImageBitmap(it.bmp);
+  getWorker().postMessage({ id: 1, bitmap: copy }, [copy]);
+}
+function cutReady(it) {
+  if (it.cut || it.cutState === "error") return Promise.resolve();
+  if (it.cutState === "none") queueCuts();
+  return new Promise((r) => { const a = waiters.get(it) || []; a.push(r); waiters.set(it, a); });
+}
+function showCutStatus() {
+  const it = S.items[S.cur], box = $("#cutStatus");
+  $("#peek").hidden = !(S.cutout && it?.cut);
+  if (!S.cutout || !it || it.cut || it.cutState === "error" || it.cutState === "none") { box.hidden = true; return; }
+  box.hidden = false;
+  const bar = $("#cutBar"), barBox = $("#cutBarBox");
+  if (!modelReady && dl) {
+    const pct = dl.total ? Math.round((dl.loaded / dl.total) * 100) : 0;
+    $("#cutText").textContent = `Stahuji model pro odstranění pozadí (jen poprvé) · ${pct} % z ${fmtB(dl.total)}`;
+    barBox.classList.remove("indet"); bar.style.width = pct + "%";
+  } else {
+    $("#cutText").textContent = !modelReady ? "Připravuji odstranění pozadí…" : it === busy ? "Odstraňuji pozadí…" : "Čeká ve frontě…";
+    barBox.classList.add("indet"); bar.style.width = "";
+  }
+}
+document.querySelectorAll("[data-cut]").forEach((b) => b.addEventListener("click", () => {
+  S.cutout = b.dataset.cut === "1";
+  document.querySelectorAll("[data-cut]").forEach((x) => x.classList.toggle("on", x === b));
+  $("#cutNote").hidden = !S.cutout;
+  updateBgRow(); renderThumbs(); showCutStatus(); queueCuts(); draw(); estimate();
+}));
+// porovnání s originálem: podržet tlačítko
+const peek = $("#peek");
+const peekOn = (v) => { S.peek = v; draw(); };
+peek.addEventListener("pointerdown", () => peekOn(true));
+for (const t of ["pointerup", "pointerleave", "pointercancel"]) peek.addEventListener(t, () => S.peek && peekOn(false));
+peek.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); peekOn(true); } });
+peek.addEventListener("keyup", () => peekOn(false));
+updateBgRow();
