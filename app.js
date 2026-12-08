@@ -15,18 +15,22 @@ const PRESETS = [
   { id: "custom", name: "Vlastní rozměr", w: 0, h: 0 },
   { id: "max", name: "Bez ořezu", w: 0, h: 0 },
 ];
+const MAX = 20; // víc fotek najednou: každá zabírá v paměti plné rozlišení
 const EXT = { "image/webp": "webp", "image/avif": "avif", "image/jpeg": "jpg", "image/png": "png" };
 const S = { items: [], cur: -1, preset: PRESETS.find((p) => p.id === "max"), fit: "cover", fmt: "image/png", quality: 0.82, avif: false, cutout: true, peek: false };
 
 // ---------- načítání ----------
 const fileIn = $("#file"), drop = $("#drop");
 async function addFiles(files) {
-  const imgs = [...files].filter((f) => f.type.startsWith("image/"));
+  let imgs = [...files].filter((f) => f.type.startsWith("image/"));
   if (!imgs.length) return toast("Žádný z vybraných souborů není obrázek.");
+  const room = MAX - S.items.length;
+  if (room <= 0) return toast(`Najednou jde nejvýš ${MAX} fotek. Nejdřív nějaké uložte a odeberte.`);
+  if (imgs.length > room) { toast(`Najednou jde nejvýš ${MAX} fotek, přidal jsem prvních ${room}.`); imgs = imgs.slice(0, room); }
   for (const f of imgs) {
     try {
       const bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
-      S.items.push({ file: f, bmp, url: URL.createObjectURL(f), zoom: 1, cx: bmp.width / 2, cy: bmp.height / 2, outSize: 0, cut: null, cutState: "none" });
+      S.items.push({ file: f, bmp, url: URL.createObjectURL(f), zoom: 1, cx: bmp.width / 2, cy: bmp.height / 2, outSize: 0, mask: null, ver: 0, cutState: "none" });
     } catch { toast(`Soubor ${f.name} se nepodařilo otevřít.`); }
   }
   if (S.cur < 0 && S.items.length) S.cur = 0;
@@ -44,7 +48,7 @@ function renderThumbs() {
   const box = $("#thumbs"); box.innerHTML = "";
   S.items.forEach((it, i) => {
     const b = document.createElement("div");
-    b.className = "thumb" + (i === S.cur ? " on" : "") + (S.cutout && it.cut ? " cut" : ""); b.tabIndex = 0; b.title = it.file.name;
+    b.className = "thumb" + (i === S.cur ? " on" : "") + (S.cutout ? (it.mask ? " cut" : " wait") : ""); b.tabIndex = 0; b.title = it.file.name;
     b.innerHTML = `<img src="${it.url}" alt=""><button class="x" type="button" aria-label="Odebrat">×</button>`;
     b.addEventListener("click", () => select(i));
     b.addEventListener("keydown", (e) => { if (e.key === "Enter") select(i); });
@@ -53,9 +57,10 @@ function renderThumbs() {
   });
   $("#dlAll").disabled = !S.items.length; $("#dl").disabled = !S.items.length;
   $("#dlAll").textContent = S.items.length > 1 ? `Stáhnout vše (ZIP, ${S.items.length})` : "Stáhnout vše (ZIP)";
+  showBatch();
 }
 function remove(i) {
-  const it = S.items.splice(i, 1)[0]; it.bmp.close?.(); it.cut?.close?.(); it.cutState = "removed"; URL.revokeObjectURL(it.url);
+  const it = S.items.splice(i, 1)[0]; it.maskBase?.close?.(); it.bmp.close?.(); it.mask = null; it.cutState = "removed"; if (C.it === it) C.it = null; URL.revokeObjectURL(it.url);
   if (S.cur >= S.items.length) S.cur = S.items.length - 1;
   $("#drop").hidden = S.items.length > 0; $("#editor").hidden = !S.items.length;
   renderThumbs(); if (S.items.length) select(S.cur);
@@ -74,25 +79,26 @@ function outSize(it) {
 }
 const clampInt = (v) => Math.min(8000, Math.max(16, Math.round(+v || 16)));
 // měřítko (výstupní px na px fotky) a střed výřezu omezený na fotku
-function layout(it, W, H) {
+// preview = true: u „Bez ořezu“ jde náhled přiblížit (kvůli štětci), výsledek je ale vždy celá fotka
+function layout(it, W, H, preview = false) {
   const iw = it.bmp.width, ih = it.bmp.height;
-  if (S.preset.id === "max") return { s: W / iw, cx: iw / 2, cy: ih / 2 };
-  const base = S.fit === "cover" ? Math.max(W / iw, H / ih) : Math.min(W / iw, H / ih);
+  if (S.preset.id === "max" && !(preview && it.zoom > 1)) return { s: W / iw, cx: iw / 2, cy: ih / 2 };
+  const base = S.preset.id === "max" ? W / iw : S.fit === "cover" ? Math.max(W / iw, H / ih) : Math.min(W / iw, H / ih);
   const s = base * it.zoom;
   const hw = W / s / 2, hh = H / s / 2;
   const cl = (c, half, len) => (half * 2 >= len ? len / 2 : Math.min(len - half, Math.max(half, c)));
   it.cx = cl(it.cx, hw, iw); it.cy = cl(it.cy, hh, ih);
   return { s, cx: it.cx, cy: it.cy };
 }
-function render(ctx, it, W, H, scale = 1) {
-  const L = layout(it, W, H), fmt = S.fmt;
-  const cut = S.cutout && it.cut && !S.peek;
+function render(ctx, it, W, H, scale = 1, preview = false) {
+  const L = layout(it, W, H, preview), fmt = S.fmt;
+  const cut = S.cutout && it.mask && !S.peek;
   const transparent = $("#transparent").checked && (fmt === "image/png" || fmt === "image/webp" || fmt === "image/avif");
   ctx.clearRect(0, 0, W * scale, H * scale);
   if (!transparent && (S.fit === "contain" || fmt === "image/jpeg" || cut)) { ctx.fillStyle = S.fit === "contain" || cut ? $("#bg").value : "#ffffff"; ctx.fillRect(0, 0, W * scale, H * scale); }
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
   const s = L.s * scale;
-  ctx.drawImage(cut ? it.cut : it.bmp, (W * scale) / 2 - L.cx * s, (H * scale) / 2 - L.cy * s, it.bmp.width * s, it.bmp.height * s);
+  ctx.drawImage(cut ? composite(it) : it.bmp, (W * scale) / 2 - L.cx * s, (H * scale) / 2 - L.cy * s, it.bmp.width * s, it.bmp.height * s);
   return L;
 }
 
@@ -105,37 +111,42 @@ function draw() {
   const k = Math.min(maxW / W, maxH / H, 1), dpr = Math.min(devicePixelRatio, 2);
   view.style.width = Math.round(W * k) + "px"; view.style.height = Math.round(H * k) + "px";
   view.width = Math.round(W * k * dpr); view.height = Math.round(H * k * dpr);
-  const L = render(vctx, it, W, H, k * dpr);
+  const L = render(vctx, it, W, H, k * dpr, true);
   $("#dims").textContent = `${W} × ${H} px`;
   // upozornění, když se fotka musí zvětšovat
   const w = $("#warn");
-  if (L.s > 1.02) { w.hidden = false; w.textContent = `Výřez z fotky je menší než výstup (zvětšení ${L.s.toFixed(1)}×), výsledek bude méně ostrý.`; } else w.hidden = true;
-  const locked = S.preset.id === "max";
-  $("#zoom").disabled = locked; $("#reset").disabled = locked; view.style.cursor = locked ? "default" : "";
+  if (S.preset.id !== "max" && L.s > 1.02) { w.hidden = false; w.textContent = `Výřez z fotky je menší než výstup (zvětšení ${L.s.toFixed(1)}×), výsledek bude méně ostrý.`; } else w.hidden = true;
+  view.style.cursor = brushOn() ? "none" : S.preset.id === "max" && it.zoom <= 1 ? "default" : "";
+  updateTools();
 }
 addEventListener("resize", () => draw());
 
 // tažení a přibližování
 let drag = null;
 view.addEventListener("pointerdown", (e) => {
-  const it = S.items[S.cur]; if (!it || S.preset.id === "max") return;
-  view.setPointerCapture(e.pointerId); view.classList.add("drag");
+  const it = S.items[S.cur]; if (!it) return;
+  view.setPointerCapture(e.pointerId);
+  if (brushOn()) { strokeStart(e); return; }
+  if (S.preset.id === "max" && it.zoom <= 1) return;
+  view.classList.add("drag");
   drag = { x: e.clientX, y: e.clientY, cx: it.cx, cy: it.cy };
 });
 view.addEventListener("pointermove", (e) => {
+  moveRing(e);
+  if (stroke) { strokeMove(e); return; }
   if (!drag) return;
-  const it = S.items[S.cur], [W, H] = outSize(it), L = layout(it, W, H);
+  const it = S.items[S.cur], [W, H] = outSize(it), L = layout(it, W, H, true);
   const k = view.clientWidth / W;                          // obrazovkové px na výstupní px
   it.cx = drag.cx - (e.clientX - drag.x) / (L.s * k); it.cy = drag.cy - (e.clientY - drag.y) / (L.s * k);
   draw();
 });
-const endDrag = () => { if (drag) { drag = null; view.classList.remove("drag"); estimate(); } };
+const endDrag = () => { if (stroke) strokeEnd(); if (drag) { drag = null; view.classList.remove("drag"); estimate(); } };
 view.addEventListener("pointerup", endDrag); view.addEventListener("pointercancel", endDrag);
 view.addEventListener("wheel", (e) => {
-  const it = S.items[S.cur]; if (!it || S.preset.id === "max") return;
+  const it = S.items[S.cur]; if (!it) return;
   e.preventDefault();
   it.zoom = Math.min(4, Math.max(1, it.zoom * Math.exp(-e.deltaY * 0.0015)));
-  $("#zoom").value = it.zoom; draw(); estimateSoon();
+  $("#zoom").value = it.zoom; draw(); moveRing(e); estimateSoon();
 }, { passive: false });
 view.addEventListener("dblclick", () => $("#reset").click());
 $("#zoom").addEventListener("input", (e) => { const it = S.items[S.cur]; if (!it) return; it.zoom = +e.target.value; draw(); estimateSoon(); });
@@ -205,7 +216,7 @@ async function estimate() {
   const it = S.items[S.cur]; if (!it) return;
   const n = ++estN;
   $("#sIn").textContent = fmtB(it.file.size); $("#sOut").textContent = "…";
-  if (S.cutout && !it.cut) return; // odhad dopočítá, až bude pozadí pryč
+  if (S.cutout && !it.mask) return; // odhad dopočítá, až bude pozadí pryč
   try {
     const b = await encode(it); if (n !== estN) return;
     $("#sOut").textContent = fmtB(b.size);
@@ -271,7 +282,7 @@ let worker = null, busy = null, modelReady = false, dl = null;
 const waiters = new Map();   // položka → funkce, které čekají na výsledek
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker("pozadi.js?v=2", { type: "module" });
+  worker = new Worker("pozadi.js?v=3", { type: "module" });
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.type === "progress") { dl = m; showCutStatus(); return; }
@@ -279,8 +290,12 @@ function getWorker() {
     if (m.type === "working") return;
     const it = busy; busy = null;
     if (it && it.cutState !== "removed") {
-      if (m.type === "done") { it.cut = m.bitmap; it.cutState = "done"; }
-      else { it.cutState = "error"; console.warn("pozadí", m.message); toast("Pozadí se nepodařilo odstranit: " + m.message.slice(0, 80)); }
+      if (m.type === "done") { setCut(it, m.bitmap); it.cutState = "done"; }
+      else {
+        // i když model selže, jde pozadí smazat ručně štětcem
+        it.cutState = "error"; setCut(it, null); console.warn("pozadí", m.message);
+        toast(`${it.file.name}: pozadí se nepodařilo odstranit automaticky, smažte ho štětcem.`);
+      }
       (waiters.get(it) || []).forEach((f) => f()); waiters.delete(it);
       if (it === S.items[S.cur]) { draw(); estimate(); }
       renderThumbs();
@@ -289,7 +304,7 @@ function getWorker() {
   };
   worker.onerror = (e) => {
     console.warn(e); toast("Odstranění pozadí se nepodařilo spustit.");
-    if (busy) { busy.cutState = "error"; (waiters.get(busy) || []).forEach((f) => f()); waiters.delete(busy); busy = null; }
+    if (busy) { busy.cutState = "error"; setCut(busy, null); (waiters.get(busy) || []).forEach((f) => f()); waiters.delete(busy); busy = null; }
     showCutStatus();
   };
   return worker;
@@ -305,14 +320,15 @@ async function queueCuts() {
   getWorker().postMessage({ id: 1, bitmap: copy }, [copy]);
 }
 function cutReady(it) {
-  if (it.cut || it.cutState === "error") return Promise.resolve();
+  if (it.mask || it.cutState === "error") return Promise.resolve();
   if (it.cutState === "none") queueCuts();
   return new Promise((r) => { const a = waiters.get(it) || []; a.push(r); waiters.set(it, a); });
 }
 function showCutStatus() {
   const it = S.items[S.cur], box = $("#cutStatus");
-  $("#peek").hidden = !(S.cutout && it?.cut);
-  if (!S.cutout || !it || it.cut || it.cutState === "error" || it.cutState === "none") { box.hidden = true; return; }
+  $("#peek").hidden = !(S.cutout && it?.mask);
+  showBatch();
+  if (!S.cutout || !it || it.mask || it.cutState === "none") { box.hidden = true; return; }
   box.hidden = false;
   const bar = $("#cutBar"), barBox = $("#cutBarBox");
   if (!modelReady && dl) {
@@ -338,3 +354,144 @@ for (const t of ["pointerup", "pointerleave", "pointercancel"]) peek.addEventLis
 peek.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); peekOn(true); } });
 peek.addEventListener("keyup", () => peekOn(false));
 updateBgRow();
+
+// ---------- štětec: ruční domazání / vrácení pozadí, kroky zpět a znovu ----------
+// Úpravy se ukládají jako tahy (režim, velikost, body), ne jako kopie obrázku: zpět = znovu přehrát tahy od výsledku modelu.
+const T = { tool: "move", size: 40 };
+let stroke = null;
+// Výřez = originál + maska (alfa). Maska má nejvýš 2048 px, takže 20 fotek se vejde do paměti;
+// složený obrázek v plném rozlišení se drží jen pro jednu fotku (C), tu právě zobrazenou nebo ukládanou.
+const C = { it: null, ver: -1, c: null };
+function setCut(it, bitmap) {
+  const iw = it.bmp.width, ih = it.bmp.height, k = Math.min(1, 2048 / Math.max(iw, ih));
+  it.maskBase = bitmap;
+  it.mask = document.createElement("canvas");
+  it.mask.width = bitmap?.width || Math.round(iw * k); it.mask.height = bitmap?.height || Math.round(ih * k);
+  it.ms = it.mask.width / iw;
+  it.strokes = []; it.redo = [];
+  resetMask(it);
+}
+function resetMask(it) {
+  const g = it.mask.getContext("2d");
+  g.clearRect(0, 0, it.mask.width, it.mask.height);
+  if (it.maskBase) g.drawImage(it.maskBase, 0, 0); else { g.fillStyle = "#fff"; g.fillRect(0, 0, it.mask.width, it.mask.height); }
+  it.ver++;
+}
+function composite(it) {
+  const iw = it.bmp.width, ih = it.bmp.height;
+  if (C.it === it && C.ver === it.ver) return C.c;
+  C.c ??= document.createElement("canvas");
+  if (C.c.width !== iw || C.c.height !== ih) { C.c.width = iw; C.c.height = ih; }
+  C.it = it; C.ver = it.ver;
+  recompose(it, 0, 0, iw, ih);
+  return C.c;
+}
+function recompose(it, x, y, w, h) {
+  const g = C.c.getContext("2d");
+  g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+  g.clearRect(x, y, w, h);
+  g.globalCompositeOperation = "source-over"; g.drawImage(it.bmp, 0, 0);
+  g.globalCompositeOperation = "destination-in"; g.imageSmoothingQuality = "high";
+  g.drawImage(it.mask, 0, 0, it.bmp.width, it.bmp.height);
+  g.restore();
+}
+const brushOn = () => { const it = S.items[S.cur]; return T.tool !== "move" && S.cutout && !!it?.mask && !S.peek; };
+function updateTools() {
+  const it = S.items[S.cur], on = S.cutout && !!it?.mask;
+  $("#tools").hidden = !on;
+  if (!on) { $("#ring").hidden = true; return; }
+  $("#undo").disabled = !it.strokes.length; $("#redo").disabled = !it.redo.length;
+}
+// obrazovka → pixely fotky
+function toImg(e) {
+  const it = S.items[S.cur], [W, H] = outSize(it), L = layout(it, W, H, true);
+  const r = view.getBoundingClientRect(), k = r.width / W;
+  const ox = (e.clientX - r.left) / k, oy = (e.clientY - r.top) / k;
+  return { x: L.cx + (ox - W / 2) / L.s, y: L.cy + (oy - H / 2) / L.s, scale: L.s * k };
+}
+// tah do masky (souřadnice v px fotky); smazat = průhledné, vrátit = neprůhledné
+function paint(it, mode, r, pts) {
+  const g = it.mask.getContext("2d");
+  g.save(); g.scale(it.ms, it.ms);
+  g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
+  if (pts.length === 1) g.lineTo(pts[0][0] + 0.01, pts[0][1]);
+  for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+  g.lineCap = g.lineJoin = "round"; g.lineWidth = r * 2; g.strokeStyle = "#fff";
+  g.globalCompositeOperation = mode === "erase" ? "destination-out" : "source-over";
+  g.stroke(); g.restore();
+  it.ver++;
+  // složený obrázek přepočítat jen v okolí tahu
+  if (C.it === it && C.ver === it.ver - 1) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    const pad = r + 2 / it.ms + 2;
+    x0 = Math.max(0, Math.floor(x0 - pad)); y0 = Math.max(0, Math.floor(y0 - pad));
+    x1 = Math.min(it.bmp.width, Math.ceil(x1 + pad)); y1 = Math.min(it.bmp.height, Math.ceil(y1 + pad));
+    if (x1 > x0 && y1 > y0) recompose(it, x0, y0, x1 - x0, y1 - y0);
+    C.ver = it.ver;
+  }
+}
+function strokeStart(e) {
+  const it = S.items[S.cur], p = toImg(e);
+  composite(it);
+  stroke = { it, mode: T.tool, r: T.size / 2 / p.scale, pts: [[p.x, p.y]] };
+  paint(it, stroke.mode, stroke.r, stroke.pts); draw();
+}
+function strokeMove(e) {
+  const p = toImg(e), last = stroke.pts[stroke.pts.length - 1];
+  if (Math.hypot(p.x - last[0], p.y - last[1]) < stroke.r * 0.15) return;
+  stroke.pts.push([p.x, p.y]);
+  paint(stroke.it, stroke.mode, stroke.r, [last, [p.x, p.y]]); draw();
+}
+function strokeEnd() {
+  const st = stroke; stroke = null;
+  st.it.strokes.push({ mode: st.mode, r: st.r, pts: st.pts }); st.it.redo = [];
+  updateTools(); estimateSoon();
+}
+function rebuild(it) {
+  resetMask(it);
+  for (const st of it.strokes) paint(it, st.mode, st.r, st.pts);
+}
+// průběh u víc fotek
+function showBatch() {
+  const box = $("#batch"), n = S.items.length;
+  if (!S.cutout || n < 2) { box.hidden = true; return; }
+  const done = S.items.filter((x) => x.mask).length;
+  box.hidden = false;
+  $("#batchText").textContent = done === n ? `Pozadí odstraněno u všech ${n} fotek` : `Odstraňuji pozadí: ${done} / ${n}`;
+  $("#batchBar").style.width = (done / n) * 100 + "%";
+}
+function step(dir) {
+  const it = S.items[S.cur]; if (!it?.mask || stroke) return;
+  const [from, to] = dir < 0 ? [it.strokes, it.redo] : [it.redo, it.strokes];
+  if (!from.length) return;
+  to.push(from.pop()); rebuild(it); draw(); estimateSoon();
+}
+// kruh pod kurzorem ukazuje velikost štětce
+const ring = $("#ring");
+function moveRing(e) {
+  if (!brushOn() || e.pointerType === "touch") { ring.hidden = true; return; }
+  const wr = $("#frameWrap").getBoundingClientRect();
+  ring.hidden = false;
+  ring.style.width = ring.style.height = T.size + "px";
+  ring.style.transform = `translate(${e.clientX - wr.left - T.size / 2}px, ${e.clientY - wr.top - T.size / 2}px)`;
+  ring.classList.toggle("restore", T.tool === "restore");
+}
+view.addEventListener("pointerleave", () => (ring.hidden = true));
+document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => {
+  T.tool = b.dataset.tool; document.querySelectorAll("[data-tool]").forEach((x) => x.classList.toggle("on", x === b)); draw();
+}));
+$("#brushSize").addEventListener("input", (e) => { T.size = +e.target.value; });
+$("#undo").addEventListener("click", () => step(-1));
+$("#redo").addEventListener("click", () => step(1));
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest?.("input[type=number], input[type=text], textarea")) return;
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); step(e.shiftKey ? 1 : -1); }
+  else if ((e.ctrlKey || e.metaKey) && k === "y") { e.preventDefault(); step(1); }
+  else if (!e.ctrlKey && !e.metaKey && !e.altKey && S.cutout && S.items[S.cur]?.mask) {
+    const t = { e: "erase", r: "restore", v: "move" }[k];
+    if (t) document.querySelector(`[data-tool="${t}"]`).click();
+    if (k === "[" || k === "]") { T.size = Math.min(160, Math.max(6, T.size + (k === "]" ? 8 : -8))); $("#brushSize").value = T.size; }
+  }
+});

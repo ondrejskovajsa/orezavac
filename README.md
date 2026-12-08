@@ -4,10 +4,11 @@ Odstraní pozadí z fotky a zmenší a ořízne ji na přesné rozměry pro web 
 
 Běží na **https://orezavac.ondrejskovajsa.cz**. Vše se děje v prohlížeči. Fotky nikam neodcházejí a výsledek neobsahuje GPS ani jiná metadata.
 
-- víc fotek najednou, každá s vlastním výřezem (tažení, kolečko myši / posuvník)
+- až 20 fotek najednou (pozadí se odstraňuje postupně, vše se stáhne v ZIPu), každá s vlastním výřezem (tažení, kolečko myši / posuvník)
 - režimy „Oříznout“, „Vejít celé“ (s okraji nebo průhledně) a „Jen zmenšit“
 - odhad velikosti výsledku a stažení všeho v ZIPu
 - **odstranění pozadí** umělou inteligencí přímo v prohlížeči (WebGPU, jinak WebAssembly), výsledek průhledně nebo s barvou
+- **štětec** na ruční domazání nebo vrácení pozadí (E / R, velikost [ a ]), kroky **zpět / znovu** (Ctrl+Z / Ctrl+Y), přiblížení náhledu kolečkem
 - bez sestavování: `index.html`, `style.css`, `app.js`, `pozadi.js` (Web Worker)
 
 Odstranění pozadí: model [ORMBG](https://huggingface.co/onnx-community/ormbg-ONNX) (Apache 2.0) přes [Transformers.js](https://github.com/huggingface/transformers.js) (Apache 2.0). Model se stáhne při prvním použití (asi 45–90 MB) a pak zůstane v mezipaměti prohlížeče.

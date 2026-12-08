@@ -46,10 +46,11 @@ self.onmessage = async (e) => {
     const img = new RawImage(px.data, c.width, c.height, 4);
     let out = await s(img);
     if (Array.isArray(out)) out = out[0];
-    // výsledek: původní pixely s průhledností podle masky
+    // vracíme jen masku (důležitý je alfa kanál), zmenšenou na nejvýš 2048 px – šetří paměť u víc fotek
     const rgba = out.channels === 4 ? out.data : out.rgba().data;
     const data = new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.length), out.width, out.height);
-    const res = await createImageBitmap(data);
+    const k = Math.min(1, 2048 / Math.max(out.width, out.height));
+    const res = await createImageBitmap(data, { resizeWidth: Math.max(1, Math.round(out.width * k)), resizeHeight: Math.max(1, Math.round(out.height * k)), resizeQuality: "high" });
     postMessage({ type: "done", id, bitmap: res }, [res]);
   } catch (err) {
     postMessage({ type: "error", id, message: String(err?.message || err) });

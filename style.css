@@ -98,3 +98,17 @@ button:focus-visible, input:focus-visible, .drop:focus-within { outline: 2px sol
 @keyframes spin { to { transform: rotate(360deg); } }
 .thumb { background: repeating-conic-gradient(#2a2a2e 0% 25%, #1c1c1f 0% 50%) 0 0 / 12px 12px; }
 .thumb.cut::after { content: "✓"; position: absolute; left: 4px; bottom: 4px; width: 16px; height: 16px; border-radius: 5px; background: var(--accent); color: #04150c; font: 700 11px/16px var(--sans); text-align: center; }
+
+/* štětec */
+.tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.tool-seg { margin-top: 0; }
+.tool-seg button { flex: none; padding: 7px 12px; }
+.tools .zoom input { width: 140px; }
+.steps { display: flex; gap: 6px; margin-left: auto; }
+.btn.icon { width: 38px; padding: 6px 0; font-size: 17px; line-height: 1; }
+.ring { position: absolute; left: 0; top: 0; border-radius: 50%; pointer-events: none; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), inset 0 0 0 1px rgba(0, 0, 0, .6); background: rgba(255, 80, 80, .12); z-index: 2; }
+.ring.restore { background: rgba(94, 234, 160, .16); }
+
+/* víc fotek najednou */
+.batch { display: grid; gap: 6px; margin-top: 12px; font-size: 13px; }
+.thumb.wait::after { content: ""; position: absolute; left: 5px; bottom: 5px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .25); border-top-color: var(--accent); animation: spin .8s linear infinite; }

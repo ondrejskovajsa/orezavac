@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <header class="top">
@@ -25,13 +25,26 @@
         <input type="file" id="file" accept="image/*" multiple hidden>
         <span class="drop-hint">
           <strong>Přetáhněte sem fotky</strong>
-          <span>pozadí zmizí samo · nebo klikněte, případně vložte Ctrl+V · víc fotek najednou</span>
+          <span>pozadí zmizí samo · nebo klikněte, případně vložte Ctrl+V · až 20 fotek najednou</span>
         </span>
       </label>
       <div class="editor" id="editor" hidden>
         <div class="frame-wrap" id="frameWrap">
           <canvas id="view" aria-label="Náhled výřezu – tažením posunete, kolečkem přiblížíte"></canvas>
+          <div class="ring" id="ring" hidden aria-hidden="true"></div>
           <div class="cut-status" id="cutStatus" hidden><span class="spin" aria-hidden="true"></span><span id="cutText">Odstraňuji pozadí…</span><i class="cut-bar" id="cutBarBox"><b id="cutBar"></b></i></div>
+        </div>
+        <div class="tools" id="tools" hidden>
+          <div class="seg tool-seg" role="group" aria-label="Nástroj">
+            <button type="button" data-tool="move" class="on" title="Posouvat náhled (V)">Posun</button>
+            <button type="button" data-tool="erase" title="Smazat štětcem (E)">Smazat</button>
+            <button type="button" data-tool="restore" title="Vrátit smazané štětcem (R)">Vrátit</button>
+          </div>
+          <label class="zoom">Štětec <input type="range" id="brushSize" min="6" max="160" value="40"></label>
+          <div class="steps">
+            <button class="btn ghost small icon" id="undo" type="button" title="Zpět (Ctrl+Z)" aria-label="Zpět" disabled>↶</button>
+            <button class="btn ghost small icon" id="redo" type="button" title="Znovu (Ctrl+Y)" aria-label="Znovu" disabled>↷</button>
+          </div>
         </div>
         <div class="editor-bar">
           <label class="zoom">Přiblížení <input type="range" id="zoom" min="1" max="4" step="0.01" value="1"></label>
@@ -53,6 +66,7 @@
           <button type="button" data-cut="0">Ponechat</button>
         </div>
         <label class="bg" id="bgRow">Nové pozadí <input type="color" id="bg" value="#ffffff"> <input type="checkbox" id="transparent" checked> průhledné</label>
+        <div class="batch" id="batch" hidden><span id="batchText"></span><i class="cut-bar"><b id="batchBar"></b></i></div>
         <p class="muted small" id="cutNote">Pozadí pozná umělá inteligence přímo ve vašem prohlížeči. Model (asi 45–90 MB) se stáhne jen při prvním použití.</p>
       </div>
 
@@ -101,6 +115,6 @@
 
   <footer class="foot">Ondřej Skovajsa · <a href="https://github.com/ondrejskovajsa/orezavac">zdrojový kód</a></footer>
   <div class="toast" id="toast" role="status"></div>
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
