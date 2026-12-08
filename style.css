@@ -112,3 +112,14 @@ button:focus-visible, input:focus-visible, .drop:focus-within { outline: 2px sol
 /* víc fotek najednou */
 .batch { display: grid; gap: 6px; margin-top: 12px; font-size: 13px; }
 .thumb.wait::after { content: ""; position: absolute; left: 5px; bottom: 5px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .25); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+
+/* Časté otázky (i pro vyhledávače) */
+.faq { box-sizing: border-box; width: 100%; max-width: 1240px; padding: 0 24px; margin: 64px auto 0; }
+.faq h2 { font-size: 22px; letter-spacing: -.02em; margin: 0 0 14px; }
+.faq details { border-top: 1px solid var(--line); }
+.faq details:last-of-type { border-bottom: 1px solid var(--line); }
+.faq summary { cursor: pointer; padding: 16px 28px 16px 0; font-weight: 500; list-style: none; position: relative; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; position: absolute; right: 4px; top: 50%; translate: 0 -50%; color: var(--accent); font-size: 20px; transition: rotate .2s ease; }
+.faq details[open] summary::after { rotate: 45deg; }
+.faq details p { margin: 0 0 16px; color: var(--muted); font-size: 14.5px; line-height: 1.6; max-width: 70ch; }

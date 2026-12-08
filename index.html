@@ -3,14 +3,121 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ořezávač – odstranění pozadí a fotky pro web</title>
+  <title>Odstranit pozadí z fotky zdarma + ořez pro sítě – Ořezávač</title>
   <meta name="description" content="Odstraní pozadí z fotky jedním kliknutím, ořízne ji na přesné rozměry pro web a sociální sítě a uloží jako PNG, WebP, AVIF nebo JPEG. Vše běží v prohlížeči, fotky nikam neodcházejí.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="author" content="Ondřej Skovajsa">
+  <link rel="canonical" href="https://orezavac.ondrejskovajsa.cz/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="cs_CZ">
+  <meta property="og:site_name" content="Ondřej Skovajsa">
+  <meta property="og:url" content="https://orezavac.ondrejskovajsa.cz/">
+  <meta property="og:title" content="Ořezávač – odstranění pozadí a ořez fotek">
+  <meta property="og:description" content="Odstraní pozadí z fotky a ořízne ji pro Instagram, web a sociální sítě. PNG, WebP, AVIF, JPEG. Přímo v prohlížeči.">
+  <meta property="og:image" content="https://orezavac.ondrejskovajsa.cz/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#0b0b0c">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebApplication",
+      "@id": "https://orezavac.ondrejskovajsa.cz/#app",
+      "name": "Ořezávač",
+      "url": "https://orezavac.ondrejskovajsa.cz/",
+      "description": "Odstraní pozadí z fotky jedním kliknutím, ořízne ji na přesné rozměry pro web a sociální sítě a uloží jako PNG, WebP, AVIF nebo JPEG. Vše běží v prohlížeči, fotky nikam neodcházejí.",
+      "inLanguage": "cs",
+      "image": "https://orezavac.ondrejskovajsa.cz/og.png",
+      "author": {
+        "@type": "Person",
+        "@id": "https://ondrejskovajsa.cz/#ja",
+        "name": "Ondřej Skovajsa",
+        "url": "https://ondrejskovajsa.cz/"
+      },
+      "isAccessibleForFree": true,
+      "featureList": [
+        "Odstranění pozadí z fotky umělou inteligencí",
+        "Ořez na rozměry pro Instagram, story, YouTube a LinkedIn",
+        "Export do PNG, WebP, AVIF a JPEG",
+        "Až 20 fotek najednou se stažením v ZIPu",
+        "Štětec pro ruční úpravu pozadí",
+        "Odstranění GPS a metadat"
+      ],
+      "applicationCategory": "MultimediaApplication",
+      "operatingSystem": "Web, Windows, macOS, Android, iOS",
+      "browserRequirements": "Moderní prohlížeč (Chrome, Edge, Firefox, Safari)",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "CZK"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://orezavac.ondrejskovajsa.cz/#faq",
+      "inLanguage": "cs",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Jak odstranit pozadí z fotky zdarma?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Přetáhněte fotku do okna a pozadí zmizí samo. Výsledek uložíte jako průhledné PNG nebo s novou barvou pozadí. Je to zdarma a bez registrace."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Odchází moje fotka na server?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Ne. Pozadí odstraňuje model umělé inteligence přímo ve vašem prohlížeči. Při prvním použití se model jednou stáhne (asi 45–90 MB) a pak zůstane v mezipaměti."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Na jaké rozměry umí fotku oříznout?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Má předvolby pro příspěvek a story na Instagram, náhled odkazu, YouTube, LinkedIn a další. Výřez můžete posunout a přiblížit, nebo fotku jen zmenšit bez ořezu."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Jaké formáty umí uložit?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "PNG (i průhledné), WebP, AVIF a JPEG. U každého formátu vidíte odhad velikosti výsledného souboru."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Můžu upravit víc fotek najednou?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Ano, až 20 fotek najednou. Každá může mít vlastní výřez a všechny stáhnete v jednom ZIPu."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Co když umělá inteligence odstraní pozadí špatně?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Štětcem můžete pozadí ručně domazat (guma) nebo vrátit původní fotku tam, kde je potřeba. Kroky jde vracet přes Ctrl+Z."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
 </head>
 <body>
   <header class="top">
@@ -113,7 +220,35 @@
     </aside>
   </main>
 
-  <footer class="foot">Ondřej Skovajsa · <a href="https://github.com/ondrejskovajsa/orezavac">zdrojový kód</a></footer>
+  <section class="faq" aria-labelledby="faq-title">
+    <h2 id="faq-title">Časté otázky</h2>
+      <details>
+        <summary>Jak odstranit pozadí z fotky zdarma?</summary>
+        <p>Přetáhněte fotku do okna a pozadí zmizí samo. Výsledek uložíte jako průhledné PNG nebo s novou barvou pozadí. Je to zdarma a bez registrace.</p>
+      </details>
+      <details>
+        <summary>Odchází moje fotka na server?</summary>
+        <p>Ne. Pozadí odstraňuje model umělé inteligence přímo ve vašem prohlížeči. Při prvním použití se model jednou stáhne (asi 45–90 MB) a pak zůstane v mezipaměti.</p>
+      </details>
+      <details>
+        <summary>Na jaké rozměry umí fotku oříznout?</summary>
+        <p>Má předvolby pro příspěvek a story na Instagram, náhled odkazu, YouTube, LinkedIn a další. Výřez můžete posunout a přiblížit, nebo fotku jen zmenšit bez ořezu.</p>
+      </details>
+      <details>
+        <summary>Jaké formáty umí uložit?</summary>
+        <p>PNG (i průhledné), WebP, AVIF a JPEG. U každého formátu vidíte odhad velikosti výsledného souboru.</p>
+      </details>
+      <details>
+        <summary>Můžu upravit víc fotek najednou?</summary>
+        <p>Ano, až 20 fotek najednou. Každá může mít vlastní výřez a všechny stáhnete v jednom ZIPu.</p>
+      </details>
+      <details>
+        <summary>Co když umělá inteligence odstraní pozadí špatně?</summary>
+        <p>Štětcem můžete pozadí ručně domazat (guma) nebo vrátit původní fotku tam, kde je potřeba. Kroky jde vracet přes Ctrl+Z.</p>
+      </details>
+  </section>
+
+  <footer class="foot"><a href="https://ondrejskovajsa.cz/">Ondřej Skovajsa</a> · <a href="https://github.com/ondrejskovajsa/orezavac">zdrojový kód</a></footer>
   <div class="toast" id="toast" role="status"></div>
   <script src="app.js?v=4"></script>
 </body>
