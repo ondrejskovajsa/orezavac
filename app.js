@@ -44,11 +44,12 @@ const KROK = "orezavac-krok";
 const krok = (t) => { try { t ? localStorage.setItem(KROK, t) : localStorage.removeItem(KROK); } catch {} };
 // iPhone/iPad: plný model (vstup 1024 px, ~600–700 MB) se do paměti nevejde a pád stránky nejde zachytit ani skrýt,
 // proto iPhone používá stejný model se zmenšeným vstupem (viz pozadi.js). Když stránka přesto spadne, příště jde úsporněji.
-// 1 = ~200 tisíc pixelů, 2 = ~120 tisíc pixelů, 3 = bez automatiky, jen štětec
-const UROVEN = "orezavac-ios-uroven-v2", KROK_LVL = "orezavac-krok-uroven";
+// 1 = vstup ~120 tisíc pixelů (+ přiblížení na objekt), 2 = ~80 tisíc pixelů, 3 = bez automatiky, jen štětec
+const UROVEN = "orezavac-ios-uroven-v3", KROK_LVL = "orezavac-krok-uroven";
 let iosLvl = 0;
 try {
-  localStorage.removeItem("orezavac-ios-uroven"); // úroveň ze staré verze (MODNet) už neplatí
+  // úrovně ze starších verzí už neplatí (jiné modely a velikosti)
+  localStorage.removeItem("orezavac-ios-uroven"); localStorage.removeItem("orezavac-ios-uroven-v2");
   iosLvl = IOS ? Math.min(3, Math.max(1, +localStorage.getItem(UROVEN) || 0)) : 0;
   const k = localStorage.getItem(KROK);
   if (k) {
@@ -328,18 +329,19 @@ let tt;
 function toast(msg, ms = 2200) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("on"), ms); }
 
 // ---------- odstranění pozadí (pozadi.js ve Web Workeru) ----------
-let worker = null, busy = null, modelReady = false, dl = null;
+let worker = null, busy = null, modelReady = false, dl = null, cutStep = "";
 const waiters = new Map();   // položka → funkce, které čekají na výsledek
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker(`pozadi.js?v=11${IOS ? `&lvl=${iosLvl}` : ""}`, { type: "module" });
+  worker = new Worker(`pozadi.js?v=14${IOS ? `&lvl=${iosLvl}` : ""}`, { type: "module" });
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.type === "progress") { dl = m; showCutStatus(); return; }
     if (m.type === "trying") { try { localStorage.setItem(KROK_LVL, m.lvl); } catch {} return; }
     if (m.type === "device") { modelReady = true; dl = null; showCutStatus(); return; }
     if (m.type === "working") { krok("odstraňování pozadí"); return; }
-    const it = busy; busy = null;
+    if (m.type === "step") { cutStep = `${m.k} / ${m.n}`; showCutStatus(); return; }
+    const it = busy; busy = null; cutStep = "";
     if (it && it.cutState !== "removed") {
       if (m.type === "done") { setCut(it, maskCanvas(m)); it.cutState = "done"; }
       else {
@@ -400,7 +402,7 @@ function showCutStatus() {
       : `Načítám model z mezipaměti · ${pct} %`;
     barBox.classList.remove("indet"); bar.style.width = pct + "%";
   } else {
-    $("#cutText").textContent = !modelReady ? "Připravuji odstranění pozadí…" : it === busy ? "Odstraňuji pozadí…" : "Čeká ve frontě…";
+    $("#cutText").textContent = !modelReady ? "Připravuji odstranění pozadí…" : it === busy ? (cutStep ? `Odstraňuji pozadí, zpřesňuji (${cutStep})…` : "Odstraňuji pozadí…") : "Čeká ve frontě…";
     barBox.classList.add("indet"); bar.style.width = "";
   }
 }
