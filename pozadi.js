@@ -1,9 +1,13 @@
 // Odstranění pozadí – běží ve Web Workeru, aby stránka nezamrzla.
-// Model ORMBG (Apache 2.0) přes Transformers.js (Apache 2.0). Stáhne se jen jednou, pak je v mezipaměti prohlížeče.
+// Model ORMBG (Apache 2.0), na iPhonu případně MODNet (Apache 2.0), přes Transformers.js (Apache 2.0). Stáhne se jen jednou, pak je v mezipaměti prohlížeče.
 import { pipeline, RawImage, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2";
 
 env.allowLocalModels = false;
-const MODEL = "onnx-community/ormbg-ONNX";
+// Úrovně (na iPhonu/iPadu se při pádu stránky příště použije další, viz app.js):
+// 0 = ORMBG – nejlepší na cokoli; s WebGPU (fp16), jinak WebAssembly (uint8). Ve WebAssembly si bere ~700 MB, na což iPhone nestačí.
+// 1 = MODNet (Apache 2.0) – lehký (~170 MB), dělaný hlavně na lidi; jen pro iPhone, když ORMBG nejde.
+const q = new URL(self.location.href).searchParams;
+const ios = q.has("ios"), lvl = +q.get("lvl") || 0;
 let seg = null;
 
 async function load() {
@@ -18,29 +22,26 @@ async function load() {
     for (const [l, t] of files.values()) { a += l; b += t; }
     postMessage({ type: "progress", loaded: a, total: b, net });
   };
-  // s WebGPU rychleji (fp16), jinak WebAssembly s menším modelem (uint8)
-  // na iPhonu/iPadu jen WebAssembly – WebGPU s fp16 modelem tam umí shodit celou stránku
-  const ios = new URL(self.location.href).searchParams.has("ios");
-  const cached = async (dtype) => {
-    try { return (await (await caches.open("transformers-cache")).keys()).some((r) => r.url.includes("ormbg") && r.url.endsWith(`model_${dtype}.onnx`)); }
+  const cached = async (repo, dtype) => {
+    const file = dtype === "fp32" ? "model.onnx" : `model_${dtype}.onnx`;
+    try { return (await (await caches.open("transformers-cache")).keys()).some((r) => r.url.includes(repo) && r.url.endsWith(`/onnx/${file}`)); }
     catch { return false; }
   };
-  if (self.navigator?.gpu && !ios) {
+  const use = async (level, repo, device, dtype) => {
+    postMessage({ type: "trying", lvl: level });
+    files.clear(); net = !(await cached(repo, dtype));
+    seg = await pipeline("background-removal", repo, { device, dtype, progress_callback });
+    postMessage({ type: "device", device, lvl: level });
+    return seg;
+  };
+  if (lvl === 0 && self.navigator?.gpu) {
     try {
-      const adapter = await navigator.gpu.requestAdapter();
-      if (adapter) {
-        net = !(await cached("fp16"));
-        seg = await pipeline("background-removal", MODEL, { device: "webgpu", dtype: "fp16", progress_callback });
-        postMessage({ type: "device", device: "webgpu" });
-        return seg;
-      }
+      if (await navigator.gpu.requestAdapter()) return await use(0, "onnx-community/ormbg-ONNX", "webgpu", "fp16");
     } catch (e) { console.warn("WebGPU nejde, zkouším WebAssembly", e); }
   }
-  files.clear();
-  net = !(await cached("uint8"));
-  seg = await pipeline("background-removal", MODEL, { device: "wasm", dtype: "uint8", progress_callback });
-  postMessage({ type: "device", device: "wasm" });
-  return seg;
+  if (!ios) return use(0, "onnx-community/ormbg-ONNX", "wasm", "uint8");
+  // MODNet jen ve fp32 – kvantovaná verze (q8) vrací prázdnou masku
+  return use(1, "Xenova/modnet", "wasm", "fp32");
 }
 
 self.onmessage = async (e) => {

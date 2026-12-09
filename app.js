@@ -42,7 +42,26 @@ const S = { items: [], cur: -1, preset: PRESETS.find((p) => p.id === "max"), fit
 // Před každým náročným krokem se zapíše, co se děje; když stránka spadne, ukáže se to při dalším otevření.
 const KROK = "orezavac-krok";
 const krok = (t) => { try { t ? localStorage.setItem(KROK, t) : localStorage.removeItem(KROK); } catch {} };
-try { const k = localStorage.getItem(KROK); if (k) { krok(""); setTimeout(() => toast(`Minule stránka spadla při kroku: ${k}. Zkuste menší fotku nebo jinou fotku.`, 8000), 600); } } catch {}
+// iPhone/iPad: když stránku shodí odstranění pozadí, příště se použije lehčí cesta
+// 0 = ORMBG (přes WebGPU, když je), 1 = lehký MODNet, 2 = bez automatiky, jen štětec
+const UROVEN = "orezavac-ios-uroven", KROK_LVL = "orezavac-krok-uroven";
+let iosLvl = 0;
+try {
+  iosLvl = IOS ? Math.min(2, +localStorage.getItem(UROVEN) || 0) : 0;
+  const k = localStorage.getItem(KROK);
+  if (k) {
+    krok("");
+    let msg = `Minule stránka spadla při kroku: ${k}. Zkuste menší fotku.`;
+    if (IOS && k !== "načtení fotky") {
+      iosLvl = Math.min(2, Math.max(iosLvl, (+localStorage.getItem(KROK_LVL) || 0) + 1));
+      localStorage.setItem(UROVEN, iosLvl);
+      msg = iosLvl === 1
+        ? "Minule na tomto zařízení došla paměť. Teď se použije lehčí model (nejlépe funguje na lidi)."
+        : "Ani lehčí model tu nemá dost paměti. Pozadí smažte ručně štětcem (Guma).";
+    }
+    setTimeout(() => toast(msg, 8000), 600);
+  }
+} catch {}
 
 // ---------- načítání ----------
 const fileIn = $("#file"), drop = $("#drop");
@@ -311,10 +330,11 @@ let worker = null, busy = null, modelReady = false, dl = null;
 const waiters = new Map();   // položka → funkce, které čekají na výsledek
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker(`pozadi.js?v=7${IOS ? "&ios=1" : ""}`, { type: "module" });
+  worker = new Worker(`pozadi.js?v=8${IOS ? `&ios=1&lvl=${iosLvl}` : ""}`, { type: "module" });
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.type === "progress") { dl = m; showCutStatus(); return; }
+    if (m.type === "trying") { try { localStorage.setItem(KROK_LVL, m.lvl); } catch {} return; }
     if (m.type === "device") { modelReady = true; dl = null; showCutStatus(); return; }
     if (m.type === "working") { krok("odstraňování pozadí"); return; }
     const it = busy; busy = null;
@@ -344,6 +364,11 @@ async function queueCuts() {
   const cur = S.items[S.cur];
   const it = cur && cur.cutState === "none" ? cur : S.items.find((x) => x.cutState === "none");
   if (!it) return;
+  if (iosLvl >= 2) {
+    // na tomto zařízení automatika nejde: fotka zůstane celá, pozadí se maže štětcem
+    for (const x of S.items) if (x.cutState === "none") { x.cutState = "error"; setCut(x, null); (waiters.get(x) || []).forEach((f) => f()); waiters.delete(x); }
+    renderThumbs(); showCutStatus(); draw(); estimate(); return;
+  }
   busy = it; it.cutState = "work"; showCutStatus();
   // model pracuje v 1024 × 1024, větší vstup by jen zabíral paměť (na iPhonu stránku shodí); maska se pak roztáhne na fotku
   // posílají se jen pixely (ImageData) – worker pak nepotřebuje OffscreenCanvas, který starší Safari nemá
