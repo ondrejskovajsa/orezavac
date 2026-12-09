@@ -311,7 +311,7 @@ let worker = null, busy = null, modelReady = false, dl = null;
 const waiters = new Map();   // položka → funkce, které čekají na výsledek
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker(`pozadi.js?v=5${IOS ? "&ios=1" : ""}`, { type: "module" });
+  worker = new Worker(`pozadi.js?v=7${IOS ? "&ios=1" : ""}`, { type: "module" });
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.type === "progress") { dl = m; showCutStatus(); return; }
@@ -368,7 +368,9 @@ function showCutStatus() {
   const bar = $("#cutBar"), barBox = $("#cutBarBox");
   if (!modelReady && dl) {
     const pct = dl.total ? Math.round((dl.loaded / dl.total) * 100) : 0;
-    $("#cutText").textContent = `Stahuji model pro odstranění pozadí (jen poprvé) · ${pct} % z ${fmtB(dl.total)}`;
+    $("#cutText").textContent = dl.net
+      ? `Stahuji model pro odstranění pozadí (jen poprvé) · ${pct} % z ${fmtB(dl.total)}`
+      : `Načítám model z mezipaměti · ${pct} %`;
     barBox.classList.remove("indet"); bar.style.width = pct + "%";
   } else {
     $("#cutText").textContent = !modelReady ? "Připravuji odstranění pozadí…" : it === busy ? "Odstraňuji pozadí…" : "Čeká ve frontě…";

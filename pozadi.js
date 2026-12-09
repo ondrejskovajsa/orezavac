@@ -9,20 +9,27 @@ let seg = null;
 async function load() {
   if (seg) return seg;
   const files = new Map();
+  // průběh hlásí knihovna i při čtení z mezipaměti – proto se zvlášť zjistí, jestli už je model uložený
+  let net = true;
   const progress_callback = (p) => {
     if (p.status !== "progress" || !p.total) return;
     files.set(p.file, [p.loaded, p.total]);
     let a = 0, b = 0;
     for (const [l, t] of files.values()) { a += l; b += t; }
-    postMessage({ type: "progress", loaded: a, total: b });
+    postMessage({ type: "progress", loaded: a, total: b, net });
   };
   // s WebGPU rychleji (fp16), jinak WebAssembly s menším modelem (uint8)
   // na iPhonu/iPadu jen WebAssembly – WebGPU s fp16 modelem tam umí shodit celou stránku
   const ios = new URL(self.location.href).searchParams.has("ios");
+  const cached = async (dtype) => {
+    try { return (await (await caches.open("transformers-cache")).keys()).some((r) => r.url.includes("ormbg") && r.url.endsWith(`model_${dtype}.onnx`)); }
+    catch { return false; }
+  };
   if (self.navigator?.gpu && !ios) {
     try {
       const adapter = await navigator.gpu.requestAdapter();
       if (adapter) {
+        net = !(await cached("fp16"));
         seg = await pipeline("background-removal", MODEL, { device: "webgpu", dtype: "fp16", progress_callback });
         postMessage({ type: "device", device: "webgpu" });
         return seg;
@@ -30,6 +37,7 @@ async function load() {
     } catch (e) { console.warn("WebGPU nejde, zkouším WebAssembly", e); }
   }
   files.clear();
+  net = !(await cached("uint8"));
   seg = await pipeline("background-removal", MODEL, { device: "wasm", dtype: "uint8", progress_callback });
   postMessage({ type: "device", device: "wasm" });
   return seg;
