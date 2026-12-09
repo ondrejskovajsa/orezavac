@@ -43,11 +43,12 @@ const S = { items: [], cur: -1, preset: PRESETS.find((p) => p.id === "max"), fit
 const KROK = "orezavac-krok";
 const krok = (t) => { try { t ? localStorage.setItem(KROK, t) : localStorage.removeItem(KROK); } catch {} };
 // iPhone/iPad: když stránku shodí odstranění pozadí, příště se použije lehčí cesta
-// 0 = ORMBG (přes WebGPU, když je), 1 = lehký MODNet, 2 = bez automatiky, jen štětec
+// 1 = lehký MODNet, 2 = bez automatiky, jen štětec (0 = ORMBG se na iPhonu nepoužívá)
 const UROVEN = "orezavac-ios-uroven", KROK_LVL = "orezavac-krok-uroven";
 let iosLvl = 0;
 try {
-  iosLvl = IOS ? Math.min(2, +localStorage.getItem(UROVEN) || 0) : 0;
+  // iPhone rovnou začíná lehkým modelem: ORMBG (~700 MB) mu nestačí a pád stránky nejde zachytit ani skrýt
+  iosLvl = IOS ? Math.min(2, Math.max(1, +localStorage.getItem(UROVEN) || 0)) : 0;
   const k = localStorage.getItem(KROK);
   if (k) {
     krok("");
@@ -55,9 +56,7 @@ try {
     if (IOS && k !== "načtení fotky") {
       iosLvl = Math.min(2, Math.max(iosLvl, (+localStorage.getItem(KROK_LVL) || 0) + 1));
       localStorage.setItem(UROVEN, iosLvl);
-      msg = iosLvl === 1
-        ? "Minule na tomto zařízení došla paměť. Teď se použije lehčí model (nejlépe funguje na lidi)."
-        : "Ani lehčí model tu nemá dost paměti. Pozadí smažte ručně štětcem (Guma).";
+      msg = "Na tomto zařízení na automatické odstranění pozadí nestačí paměť. Pozadí smažte ručně štětcem (Guma).";
     }
     setTimeout(() => toast(msg, 8000), 600);
   }
@@ -330,7 +329,7 @@ let worker = null, busy = null, modelReady = false, dl = null;
 const waiters = new Map();   // položka → funkce, které čekají na výsledek
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker(`pozadi.js?v=8${IOS ? `&ios=1&lvl=${iosLvl}` : ""}`, { type: "module" });
+  worker = new Worker(`pozadi.js?v=9${IOS ? `&ios=1&lvl=${iosLvl}` : ""}`, { type: "module" });
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.type === "progress") { dl = m; showCutStatus(); return; }

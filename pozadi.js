@@ -7,8 +7,8 @@ env.allowLocalModels = false;
 // 0 = ORMBG – nejlepší na cokoli; s WebGPU (fp16), jinak WebAssembly (uint8). Ve WebAssembly si bere ~700 MB, na což iPhone nestačí.
 // 1 = MODNet (Apache 2.0) – lehký (~170 MB), dělaný hlavně na lidi; jen pro iPhone, když ORMBG nejde.
 const q = new URL(self.location.href).searchParams;
-const ios = q.has("ios"), lvl = +q.get("lvl") || 0;
-let seg = null;
+const ios = q.has("ios");
+let lvl = +q.get("lvl") || 0, seg = null;
 
 async function load() {
   if (seg) return seg;
@@ -39,19 +39,31 @@ async function load() {
       if (await navigator.gpu.requestAdapter()) return await use(0, "onnx-community/ormbg-ONNX", "webgpu", "fp16");
     } catch (e) { console.warn("WebGPU nejde, zkouším WebAssembly", e); }
   }
-  if (!ios) return use(0, "onnx-community/ormbg-ONNX", "wasm", "uint8");
+  if (!ios && lvl === 0) return use(0, "onnx-community/ormbg-ONNX", "wasm", "uint8");
   // MODNet jen ve fp32 – kvantovaná verze (q8) vrací prázdnou masku
   return use(1, "Xenova/modnet", "wasm", "fp32");
+}
+
+// když silný model selže (chyba při načtení nebo výpočtu), potichu se přejde na lehčí a fotka se zpracuje znovu
+async function run(img) {
+  try {
+    return await (await load())(img);
+  } catch (err) {
+    if (lvl >= 1) throw err;
+    console.warn("ORMBG selhal, přecházím na lehčí model", err);
+    lvl = 1; seg = null;
+    return await (await load())(img);
+  }
 }
 
 self.onmessage = async (e) => {
   const { id, w, h, data } = e.data;
   try {
-    const s = await load();
+    await load().catch(() => {});
     postMessage({ type: "working", id });
     // vstup už je zmenšený na nejvýš 1024 px (tak velký obrázek model zpracovává), stačí čisté pixely – bez OffscreenCanvas
     const img = new RawImage(new Uint8ClampedArray(data), w, h, 4);
-    let out = await s(img);
+    let out = await run(img);
     if (Array.isArray(out)) out = out[0];
     // vracíme pixely RGBA, důležitý je alfa kanál (maska)
     const rgba = out.channels === 4 ? out.data : out.rgba().data;
