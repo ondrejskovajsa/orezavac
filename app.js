@@ -15,7 +15,19 @@ const PRESETS = [
   { id: "custom", name: "Vlastní rozměr", w: 0, h: 0 },
   { id: "max", name: "Bez ořezu", w: 0, h: 0 },
 ];
-const MAX = 20; // víc fotek najednou: každá zabírá v paměti plné rozlišení
+// iPhone/iPad: Safari nedovolí canvas nad 16,7 Mpx a stránce dá málo paměti – při přetížení ji shodí („Tuto stránku nelze otevřít“).
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const MAX = IOS ? 10 : 20; // víc fotek najednou: každá zabírá v paměti plné rozlišení
+const MAX_SIDE = IOS ? 4096 : Infinity; // na iOS se fotka při načtení zmenší (4096 × 3072 ≈ 12,6 Mpx)
+// zmenší bitmapu přes canvas (Safari u createImageBitmap nepodporuje spolehlivě resizeWidth)
+function scaleBitmap(bmp, max) {
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  if (k >= 1) return Promise.resolve(bmp);
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+  const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(bmp, 0, 0, c.width, c.height);
+  return createImageBitmap(c).finally(() => { c.width = c.height = 0; });
+}
 const EXT = { "image/webp": "webp", "image/avif": "avif", "image/jpeg": "jpg", "image/png": "png" };
 const S = { items: [], cur: -1, preset: PRESETS.find((p) => p.id === "max"), fit: "cover", fmt: "image/png", quality: 0.82, avif: false, cutout: true, peek: false };
 
@@ -29,7 +41,9 @@ async function addFiles(files) {
   if (imgs.length > room) { toast(`Najednou jde nejvýš ${MAX} fotek, přidal jsem prvních ${room}.`); imgs = imgs.slice(0, room); }
   for (const f of imgs) {
     try {
-      const bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
+      const raw = await createImageBitmap(f, { imageOrientation: "from-image" });
+      const bmp = await scaleBitmap(raw, MAX_SIDE);
+      if (bmp !== raw) raw.close();
       S.items.push({ file: f, bmp, url: URL.createObjectURL(f), zoom: 1, cx: bmp.width / 2, cy: bmp.height / 2, outSize: 0, mask: null, ver: 0, cutState: "none" });
     } catch { toast(`Soubor ${f.name} se nepodařilo otevřít.`); }
   }
@@ -282,7 +296,7 @@ let worker = null, busy = null, modelReady = false, dl = null;
 const waiters = new Map();   // položka → funkce, které čekají na výsledek
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker("pozadi.js?v=3", { type: "module" });
+  worker = new Worker(`pozadi.js?v=4${IOS ? "&ios=1" : ""}`, { type: "module" });
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.type === "progress") { dl = m; showCutStatus(); return; }
@@ -316,7 +330,9 @@ async function queueCuts() {
   const it = cur && cur.cutState === "none" ? cur : S.items.find((x) => x.cutState === "none");
   if (!it) return;
   busy = it; it.cutState = "work"; showCutStatus();
-  const copy = await createImageBitmap(it.bmp);
+  // model pracuje v 1024 × 1024, větší vstup by jen zabíral paměť (na iPhonu stránku shodí); maska se pak roztáhne na fotku
+  let copy = await scaleBitmap(it.bmp, 1024);
+  if (copy === it.bmp) copy = await createImageBitmap(it.bmp);
   getWorker().postMessage({ id: 1, bitmap: copy }, [copy]);
 }
 function cutReady(it) {

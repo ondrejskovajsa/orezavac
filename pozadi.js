@@ -17,7 +17,9 @@ async function load() {
     postMessage({ type: "progress", loaded: a, total: b });
   };
   // s WebGPU rychleji (fp16), jinak WebAssembly s menším modelem (uint8)
-  if (self.navigator?.gpu) {
+  // na iPhonu/iPadu jen WebAssembly – WebGPU s fp16 modelem tam umí shodit celou stránku
+  const ios = new URL(self.location.href).searchParams.has("ios");
+  if (self.navigator?.gpu && !ios) {
     try {
       const adapter = await navigator.gpu.requestAdapter();
       if (adapter) {
