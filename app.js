@@ -42,21 +42,24 @@ const S = { items: [], cur: -1, preset: PRESETS.find((p) => p.id === "max"), fit
 // Před každým náročným krokem se zapíše, co se děje; když stránka spadne, ukáže se to při dalším otevření.
 const KROK = "orezavac-krok";
 const krok = (t) => { try { t ? localStorage.setItem(KROK, t) : localStorage.removeItem(KROK); } catch {} };
-// iPhone/iPad: když stránku shodí odstranění pozadí, příště se použije lehčí cesta
-// 1 = lehký MODNet, 2 = bez automatiky, jen štětec (0 = ORMBG se na iPhonu nepoužívá)
-const UROVEN = "orezavac-ios-uroven", KROK_LVL = "orezavac-krok-uroven";
+// iPhone/iPad: plný model (vstup 1024 px, ~600–700 MB) se do paměti nevejde a pád stránky nejde zachytit ani skrýt,
+// proto iPhone používá stejný model se zmenšeným vstupem (viz pozadi.js). Když stránka přesto spadne, příště jde úsporněji.
+// 1 = ~200 tisíc pixelů, 2 = ~120 tisíc pixelů, 3 = bez automatiky, jen štětec
+const UROVEN = "orezavac-ios-uroven-v2", KROK_LVL = "orezavac-krok-uroven";
 let iosLvl = 0;
 try {
-  // iPhone rovnou začíná lehkým modelem: ORMBG (~700 MB) mu nestačí a pád stránky nejde zachytit ani skrýt
-  iosLvl = IOS ? Math.min(2, Math.max(1, +localStorage.getItem(UROVEN) || 0)) : 0;
+  localStorage.removeItem("orezavac-ios-uroven"); // úroveň ze staré verze (MODNet) už neplatí
+  iosLvl = IOS ? Math.min(3, Math.max(1, +localStorage.getItem(UROVEN) || 0)) : 0;
   const k = localStorage.getItem(KROK);
   if (k) {
     krok("");
     let msg = `Minule stránka spadla při kroku: ${k}. Zkuste menší fotku.`;
     if (IOS && k !== "načtení fotky") {
-      iosLvl = Math.min(2, Math.max(iosLvl, (+localStorage.getItem(KROK_LVL) || 0) + 1));
+      iosLvl = Math.min(3, Math.max(iosLvl, (+localStorage.getItem(KROK_LVL) || 1) + 1));
       localStorage.setItem(UROVEN, iosLvl);
-      msg = "Na tomto zařízení na automatické odstranění pozadí nestačí paměť. Pozadí smažte ručně štětcem (Guma).";
+      msg = iosLvl < 3
+        ? "Minule na tomto zařízení došla paměť, teď se pozadí odstraní v úspornějším režimu."
+        : "Na tomto zařízení na automatické odstranění pozadí nestačí paměť. Pozadí smažte ručně štětcem (Guma).";
     }
     setTimeout(() => toast(msg, 8000), 600);
   }
@@ -329,7 +332,7 @@ let worker = null, busy = null, modelReady = false, dl = null;
 const waiters = new Map();   // položka → funkce, které čekají na výsledek
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker(`pozadi.js?v=9${IOS ? `&ios=1&lvl=${iosLvl}` : ""}`, { type: "module" });
+  worker = new Worker(`pozadi.js?v=11${IOS ? `&lvl=${iosLvl}` : ""}`, { type: "module" });
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.type === "progress") { dl = m; showCutStatus(); return; }
@@ -363,7 +366,7 @@ async function queueCuts() {
   const cur = S.items[S.cur];
   const it = cur && cur.cutState === "none" ? cur : S.items.find((x) => x.cutState === "none");
   if (!it) return;
-  if (iosLvl >= 2) {
+  if (iosLvl >= 3) {
     // na tomto zařízení automatika nejde: fotka zůstane celá, pozadí se maže štětcem
     for (const x of S.items) if (x.cutState === "none") { x.cutState = "error"; setCut(x, null); (waiters.get(x) || []).forEach((f) => f()); waiters.delete(x); }
     renderThumbs(); showCutStatus(); draw(); estimate(); return;
