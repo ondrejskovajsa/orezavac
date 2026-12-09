@@ -19,6 +19,13 @@ const PRESETS = [
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const MAX = IOS ? 10 : 20; // víc fotek najednou: každá zabírá v paměti plné rozlišení
 const MAX_SIDE = IOS ? 4096 : Infinity; // na iOS se fotka při načtení zmenší (4096 × 3072 ≈ 12,6 Mpx)
+// malý náhled do lišty (plná fotka v <img> by se na iPhonu znovu dekódovala v plném rozlišení)
+function thumbUrl(bmp) {
+  const k = Math.min(1, 240 / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((r) => c.toBlob((b) => r(URL.createObjectURL(b)), "image/jpeg", 0.8));
+}
 // zmenší bitmapu přes canvas (Safari u createImageBitmap nepodporuje spolehlivě resizeWidth)
 function scaleBitmap(bmp, max) {
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
@@ -31,6 +38,12 @@ function scaleBitmap(bmp, max) {
 const EXT = { "image/webp": "webp", "image/avif": "avif", "image/jpeg": "jpg", "image/png": "png" };
 const S = { items: [], cur: -1, preset: PRESETS.find((p) => p.id === "max"), fit: "cover", fmt: "image/png", quality: 0.82, avif: false, cutout: true, peek: false };
 
+// Stopa pro případ pádu: Safari při nedostatku paměti stránku shodí bez chyby v konzoli.
+// Před každým náročným krokem se zapíše, co se děje; když stránka spadne, ukáže se to při dalším otevření.
+const KROK = "orezavac-krok";
+const krok = (t) => { try { t ? localStorage.setItem(KROK, t) : localStorage.removeItem(KROK); } catch {} };
+try { const k = localStorage.getItem(KROK); if (k) { krok(""); setTimeout(() => toast(`Minule stránka spadla při kroku: ${k}. Zkuste menší fotku nebo jinou fotku.`, 8000), 600); } } catch {}
+
 // ---------- načítání ----------
 const fileIn = $("#file"), drop = $("#drop");
 async function addFiles(files) {
@@ -41,10 +54,12 @@ async function addFiles(files) {
   if (imgs.length > room) { toast(`Najednou jde nejvýš ${MAX} fotek, přidal jsem prvních ${room}.`); imgs = imgs.slice(0, room); }
   for (const f of imgs) {
     try {
+      krok("načtení fotky");
       const raw = await createImageBitmap(f, { imageOrientation: "from-image" });
       const bmp = await scaleBitmap(raw, MAX_SIDE);
       if (bmp !== raw) raw.close();
-      S.items.push({ file: f, bmp, url: URL.createObjectURL(f), zoom: 1, cx: bmp.width / 2, cy: bmp.height / 2, outSize: 0, mask: null, ver: 0, cutState: "none" });
+      krok("");
+      S.items.push({ file: f, bmp, url: await thumbUrl(bmp), zoom: 1, cx: bmp.width / 2, cy: bmp.height / 2, outSize: 0, mask: null, ver: 0, cutState: "none" });
     } catch { toast(`Soubor ${f.name} se nepodařilo otevřít.`); }
   }
   if (S.cur < 0 && S.items.length) S.cur = 0;
@@ -289,22 +304,22 @@ function zip(files) {
 }
 
 let tt;
-function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("on"), 2200); }
+function toast(msg, ms = 2200) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("on"), ms); }
 
 // ---------- odstranění pozadí (pozadi.js ve Web Workeru) ----------
 let worker = null, busy = null, modelReady = false, dl = null;
 const waiters = new Map();   // položka → funkce, které čekají na výsledek
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker(`pozadi.js?v=4${IOS ? "&ios=1" : ""}`, { type: "module" });
+  worker = new Worker(`pozadi.js?v=5${IOS ? "&ios=1" : ""}`, { type: "module" });
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.type === "progress") { dl = m; showCutStatus(); return; }
     if (m.type === "device") { modelReady = true; dl = null; showCutStatus(); return; }
-    if (m.type === "working") return;
+    if (m.type === "working") { krok("odstraňování pozadí"); return; }
     const it = busy; busy = null;
     if (it && it.cutState !== "removed") {
-      if (m.type === "done") { setCut(it, m.bitmap); it.cutState = "done"; }
+      if (m.type === "done") { setCut(it, maskCanvas(m)); it.cutState = "done"; }
       else {
         // i když model selže, jde pozadí smazat ručně štětcem
         it.cutState = "error"; setCut(it, null); console.warn("pozadí", m.message);
@@ -313,11 +328,11 @@ function getWorker() {
       (waiters.get(it) || []).forEach((f) => f()); waiters.delete(it);
       if (it === S.items[S.cur]) { draw(); estimate(); }
       renderThumbs();
-    } else m.bitmap?.close?.();
-    showCutStatus(); queueCuts();
+    }
+    krok(""); showCutStatus(); queueCuts();
   };
   worker.onerror = (e) => {
-    console.warn(e); toast("Odstranění pozadí se nepodařilo spustit.");
+    console.warn(e); krok(""); toast("Odstranění pozadí se nepodařilo spustit.");
     if (busy) { busy.cutState = "error"; setCut(busy, null); (waiters.get(busy) || []).forEach((f) => f()); waiters.delete(busy); busy = null; }
     showCutStatus();
   };
@@ -331,9 +346,13 @@ async function queueCuts() {
   if (!it) return;
   busy = it; it.cutState = "work"; showCutStatus();
   // model pracuje v 1024 × 1024, větší vstup by jen zabíral paměť (na iPhonu stránku shodí); maska se pak roztáhne na fotku
-  let copy = await scaleBitmap(it.bmp, 1024);
-  if (copy === it.bmp) copy = await createImageBitmap(it.bmp);
-  getWorker().postMessage({ id: 1, bitmap: copy }, [copy]);
+  // posílají se jen pixely (ImageData) – worker pak nepotřebuje OffscreenCanvas, který starší Safari nemá
+  const k = Math.min(1, 1024 / Math.max(it.bmp.width, it.bmp.height)), c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(it.bmp.width * k)); c.height = Math.max(1, Math.round(it.bmp.height * k));
+  const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(it.bmp, 0, 0, c.width, c.height);
+  const px = g.getImageData(0, 0, c.width, c.height); c.width = c.height = 0;
+  krok(modelReady ? "odstraňování pozadí" : "stažení a spuštění modelu");
+  getWorker().postMessage({ id: 1, w: px.width, h: px.height, data: px.data.buffer }, [px.data.buffer]);
 }
 function cutReady(it) {
   if (it.mask || it.cutState === "error") return Promise.resolve();
@@ -378,6 +397,12 @@ let stroke = null;
 // Výřez = originál + maska (alfa). Maska má nejvýš 2048 px, takže 20 fotek se vejde do paměti;
 // složený obrázek v plném rozlišení se drží jen pro jednu fotku (C), tu právě zobrazenou nebo ukládanou.
 const C = { it: null, ver: -1, c: null };
+// maska z workeru (pixely RGBA, důležitá je alfa) → canvas
+function maskCanvas(m) {
+  const c = document.createElement("canvas"); c.width = m.w; c.height = m.h;
+  c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(m.data), m.w, m.h), 0, 0);
+  return c;
+}
 function setCut(it, bitmap) {
   const iw = it.bmp.width, ih = it.bmp.height, k = Math.min(1, 2048 / Math.max(iw, ih));
   it.maskBase = bitmap;

@@ -36,24 +36,18 @@ async function load() {
 }
 
 self.onmessage = async (e) => {
-  const { id, bitmap } = e.data;
+  const { id, w, h, data } = e.data;
   try {
     const s = await load();
     postMessage({ type: "working", id });
-    const c = new OffscreenCanvas(bitmap.width, bitmap.height);
-    const g = c.getContext("2d");
-    g.drawImage(bitmap, 0, 0);
-    bitmap.close();
-    const px = g.getImageData(0, 0, c.width, c.height);
-    const img = new RawImage(px.data, c.width, c.height, 4);
+    // vstup už je zmenšený na nejvýš 1024 px (tak velký obrázek model zpracovává), stačí čisté pixely – bez OffscreenCanvas
+    const img = new RawImage(new Uint8ClampedArray(data), w, h, 4);
     let out = await s(img);
     if (Array.isArray(out)) out = out[0];
-    // vracíme jen masku (důležitý je alfa kanál), zmenšenou na nejvýš 2048 px – šetří paměť u víc fotek
+    // vracíme pixely RGBA, důležitý je alfa kanál (maska)
     const rgba = out.channels === 4 ? out.data : out.rgba().data;
-    const data = new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.length), out.width, out.height);
-    const k = Math.min(1, 2048 / Math.max(out.width, out.height));
-    const res = await createImageBitmap(data, { resizeWidth: Math.max(1, Math.round(out.width * k)), resizeHeight: Math.max(1, Math.round(out.height * k)), resizeQuality: "high" });
-    postMessage({ type: "done", id, bitmap: res }, [res]);
+    const buf = rgba.byteOffset === 0 && rgba.byteLength === rgba.buffer.byteLength ? rgba.buffer : rgba.slice().buffer;
+    postMessage({ type: "done", id, w: out.width, h: out.height, data: buf }, [buf]);
   } catch (err) {
     postMessage({ type: "error", id, message: String(err?.message || err) });
   }
